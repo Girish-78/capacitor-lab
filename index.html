@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Capacitor Lab Simulation</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Custom Styles -->
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569; 
+        }
+        
+        .noise-bg {
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.05'/%3E%3C/svg%3E");
+        }
+        
+        /* Animation utilities */
+        @keyframes flow {
+            to { stroke-dashoffset: -20; }
+        }
+        .animate-flow {
+            animation: flow 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-200 h-screen overflow-hidden">
+
+<div id="root" class="h-full"></div>
+
+<script type="text/babel">
+
+    const { useState, useEffect, useRef, useMemo } = React;
+
+    // --- Icons ---
+    const Icons = {
+        Zap: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>,
+        Settings: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>,
+        Activity: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>,
+        Grid: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>,
+        BookOpen: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>,
+        Play: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>,
+        Pause: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>,
+        RotateCcw: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>,
+        CheckCircle: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>,
+        AlertCircle: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>,
+        Layers: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>,
+        HelpCircle: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>,
+        Sliders: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>,
+        Plus: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+        Trash2: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>,
+        Trophy: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4H4.33C3 4 2 5 2 6.33 2 9 6 11 8 12"/><path d="M16 12c2-1 6-3 6-6.33C22 5 21 4 19.67 4H17"/><path d="M12 2l-4 5-3-2 3 5-5 1 5 3v5h8v-5l5-3-5-1 3-5-3 2-4-5z"/></svg>,
+        Heart: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>,
+        TrendingUp: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>,
+        ArrowRight: (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+    };
+
+    // --- Constants ---
+    const EPSILON_0 = 8.854e-12;
+    const MAX_CHARGES = 20;
+
+    // --- Helper ---
+    const formatEng = (num, unit = '') => {
+        if (!Number.isFinite(num) || num === 0) return `0 ${unit}`;
+        const abs = Math.abs(num);
+        if (abs < 1e-9) return `${(num * 1e12).toFixed(1)} p${unit}`;
+        if (abs < 1e-6) return `${(num * 1e9).toFixed(1)} n${unit}`;
+        if (abs < 1e-3) return `${(num * 1e6).toFixed(1)} µ${unit}`;
+        if (abs < 1) return `${(num * 1e3).toFixed(1)} m${unit}`;
+        if (abs >= 1000) return `${(num / 1000).toFixed(1)} k${unit}`;
+        return `${num.toFixed(1)} ${unit}`;
+    };
+
+    // --- Components ---
+
+    const Tooltip = ({ text, children }) => {
+        const [show, setShow] = useState(false);
+        return (
+            <div className="relative inline-block z-10" onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)}>
+                {children}
+                {show && (
+                    <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-slate-800 border border-cyan-500 text-cyan-100 text-xs rounded shadow-lg whitespace-nowrap z-50">
+                        {text}
+                    </div>
+                )}
+            </div>
+        );
+    };
+
+    const Slider = ({ label, value, min, max, step, onChange, unit, tooltip }) => (
+        <div className="mb-4 group select-none">
+            <div className="flex justify-between items-center mb-1">
+                <div className="flex items-center gap-2">
+                    <label className="text-cyan-300 text-sm font-medium">{label}</label>
+                    {tooltip && <Tooltip text={tooltip}><Icons.HelpCircle className="w-3 h-3 text-slate-500 cursor-help" /></Tooltip>}
+                </div>
+                <span className="text-cyan-100 font-mono text-sm">{formatEng(value, unit)}</span>
+            </div>
+            <input
+                type="range"
+                min={min}
+                max={max}
+                step={step}
+                value={value}
+                onChange={(e) => onChange(parseFloat(e.target.value))}
+                className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500 hover:accent-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+            />
+        </div>
+    );
+
+    const ValueCard = ({ label, value, unit, highlight = false, subtext = null }) => (
+        <div className={`p-3 rounded-lg border transition-all ${highlight ? 'bg-cyan-900/20 border-cyan-500 shadow-[0_0_10px_rgba(6,182,212,0.1)]' : 'bg-slate-800 border-slate-700'}`}>
+            <div className="text-slate-400 text-[10px] uppercase tracking-wider mb-1 font-semibold">{label}</div>
+            <div className={`font-mono text-lg ${highlight ? 'text-cyan-300' : 'text-white'}`}>
+                {formatEng(value, unit)}
+            </div>
+            {subtext && <div className="text-[10px] text-slate-500 mt-1">{subtext}</div>}
+        </div>
+    );
+
+    // --- Visual Modules ---
+
+    const CapacitorVisual = ({ 
+        area, separation, voltage, charge, dielectricK, dielectricInserted, 
+        showField = true, height = "100%", batteryConnected = true 
+    }) => {
+        const plateWidth = 200 * (area / 100); 
+        const plateGap = 20 + (separation * 10);
+        const centerX = 250;
+        const centerY = 150;
+        const topPlateY = centerY - plateGap / 2;
+        const bottomPlateY = centerY + plateGap / 2;
+
+        const chargeDensity = Math.min(Math.abs(charge) / 1e-12, MAX_CHARGES); 
+        const charges = Array.from({ length: Math.ceil(chargeDensity) }).map((_, i) => ({
+            x: centerX - plateWidth / 2 + (plateWidth / (Math.ceil(chargeDensity) + 1)) * (i + 1),
+        }));
+
+        const fieldLines = showField ? Array.from({ length: 12 }).map((_, i) => ({
+            x: centerX - plateWidth / 2 + (plateWidth / 13) * (i + 1)
+        })) : [];
+
+        const isPositiveTop = charge >= 0;
+
+        return (
+            <div className="relative bg-slate-900 rounded-xl overflow-hidden border border-slate-700 shadow-inner w-full" style={{ height }}>
+                <svg width="100%" height="100%" viewBox="0 0 500 300" className="absolute inset-0 select-none" preserveAspectRatio="xMidYMid meet">
+                    <defs>
+                        <marker id="arrowhead" markerWidth="6" markerHeight="4" refX="5" refY="2" orient="auto">
+                            <path d="M0,0 L6,2 L0,4" fill="#3b82f6" />
+                        </marker>
+                        <pattern id="dielectricPattern" patternUnits="userSpaceOnUse" width="10" height="10">
+                            <path d="M0,10 L10,0" stroke="rgba(234, 179, 8, 0.3)" strokeWidth="1" />
+                        </pattern>
+                    </defs>
+
+                    <path d={`M ${centerX} ${topPlateY} L ${centerX} 20 L 50 20 L 50 ${centerY - 30}`} stroke="#475569" strokeWidth="4" fill="none" />
+                    <path d={`M ${centerX} ${bottomPlateY} L ${centerX} 280 L 50 280 L 50 ${centerY + 30}`} stroke="#475569" strokeWidth="4" fill="none" />
+
+                    {batteryConnected ? (
+                        <g transform={`translate(35, ${centerY - 25})`}>
+                            <rect x="0" y="0" width="30" height="50" rx="4" fill="#334155" />
+                            <line x1="15" y1="0" x2="15" y2="10" stroke="#94a3b8" strokeWidth="2" />
+                            <line x1="5" y1="15" x2="25" y2="15" stroke="#ef4444" strokeWidth="2" />
+                            <line x1="10" y1="35" x2="20" y2="35" stroke="#3b82f6" strokeWidth="2" />
+                            <text x="35" y="28" fill="#94a3b8" fontSize="12" fontFamily="monospace">{voltage.toFixed(1)}V</text>
+                        </g>
+                    ) : (
+                        <g transform={`translate(40, ${centerY})`}>
+                            <circle cx="10" cy="0" r="4" fill="none" stroke="#ef4444" strokeWidth="2" />
+                            <line x1="10" y1="-30" x2="10" y2="-5" stroke="#475569" strokeWidth="2" />
+                            <line x1="10" y1="5" x2="10" y2="30" stroke="#475569" strokeWidth="2" />
+                            <text x="25" y="5" fill="#ef4444" fontSize="10" fontWeight="bold">OPEN</text>
+                        </g>
+                    )}
+
+                    <rect x={centerX - plateWidth / 2} y={topPlateY} width={plateWidth} height="12" fill="#94a3b8" stroke="#64748b" />
+                    <rect x={centerX - plateWidth / 2} y={bottomPlateY - 12} width={plateWidth} height="12" fill="#94a3b8" stroke="#64748b" />
+
+                    {dielectricInserted && (
+                        <g>
+                            <rect x={centerX - plateWidth / 2} y={topPlateY + 12} width={plateWidth} height={plateGap - 24} fill="rgba(234, 179, 8, 0.2)" stroke="rgba(234, 179, 8, 0.5)" />
+                            <rect x={centerX - plateWidth / 2} y={topPlateY + 12} width={plateWidth} height={plateGap - 24} fill="url(#dielectricPattern)" />
+                            <text x={centerX} y={centerY} fill="rgba(234, 179, 8, 0.9)" fontSize="14" textAnchor="middle" fontWeight="bold">κ = {dielectricK}</text>
+                        </g>
+                    )}
+
+                    {showField && fieldLines.map((pos, i) => (
+                        <line 
+                            key={i}
+                            x1={pos.x} y1={topPlateY + 18} x2={pos.x} y2={bottomPlateY - 18} 
+                            stroke="#3b82f6" strokeWidth="1.5" strokeOpacity={0.6}
+                            markerEnd="url(#arrowhead)"
+                            strokeDasharray={dielectricInserted ? "4 2" : "none"}
+                        />
+                    ))}
+
+                    {charges.map((pos, i) => (
+                        <g key={i}>
+                            <circle cx={pos.x} cy={topPlateY + 6} r="4" fill={isPositiveTop ? "#ef4444" : "#06b6d4"} />
+                            <text x={pos.x} y={topPlateY + 9} fontSize="10" textAnchor="middle" fill="white" fontWeight="bold">{isPositiveTop ? "+" : "-"}</text>
+                            <circle cx={pos.x} cy={bottomPlateY - 6} r="4" fill={isPositiveTop ? "#06b6d4" : "#ef4444"} />
+                            <text x={pos.x} y={bottomPlateY - 3} fontSize="10" textAnchor="middle" fill="white" fontWeight="bold">{isPositiveTop ? "-" : "+"}</text>
+                        </g>
+                    ))}
+                </svg>
+                <div className="absolute top-2 right-2 text-red-400 text-xs font-mono">Q: {formatEng(charge, 'C')}</div>
+            </div>
+        );
+    };
+
+    const BuilderModule = ({ level }) => {
+        const [area, setArea] = useState(100); 
+        const [dist, setDist] = useState(5); 
+        const [voltage, setVoltage] = useState(10); 
+        const [dielectricK, setDielectricK] = useState(1);
+        const [dielectricInserted, setDielectricInserted] = useState(false);
+        const [batteryConnected, setBatteryConnected] = useState(true);
+        const [chargeStored, setChargeStored] = useState(0);
+
+        const A_SI = area * 1e-6;
+        const d_SI = dist * 1e-3;
+        const k = dielectricInserted ? dielectricK : 1;
+        const capacitance = (k * EPSILON_0 * A_SI) / d_SI;
+
+        let activeVoltage, activeCharge, activeEnergy, activeEField;
+
+        if (batteryConnected) {
+            activeVoltage = voltage;
+            activeCharge = capacitance * activeVoltage;
+        } else {
+            const qBase = chargeStored !== 0 ? chargeStored : (capacitance * voltage); 
+            activeCharge = qBase;
+            activeVoltage = activeCharge / capacitance;
+        }
+
+        activeEnergy = 0.5 * capacitance * activeVoltage * activeVoltage;
+        activeEField = activeVoltage / d_SI;
+
+        useEffect(() => {
+            if (batteryConnected) setChargeStored(capacitance * voltage);
+        }, [batteryConnected, capacitance, voltage]);
+
+        return (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full animate-in fade-in">
+                {/* Controls Column (Left) */}
+                <div className="lg:col-span-3 space-y-4 h-full overflow-y-auto pr-1">
+                    <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+                        <div className="flex justify-between items-center mb-4">
+                            <h3 className="text-cyan-400 font-bold flex items-center gap-2"><Icons.Sliders size={18} /> Configuration</h3>
+                            <button 
+                                onClick={() => setBatteryConnected(!batteryConnected)}
+                                className={`px-2 py-1 rounded text-[10px] font-bold transition-colors ${batteryConnected ? 'bg-green-600 text-white' : 'bg-red-900/50 text-red-400 border border-red-800'}`}
+                            >
+                                {batteryConnected ? 'CONNECTED' : 'OPEN'}
+                            </button>
+                        </div>
+
+                        <Slider label="Plate Area" value={area} min={50} max={400} step={1} unit="mm²" onChange={setArea} />
+                        <Slider label="Separation" value={dist} min={1} max={10} step={0.1} unit="mm" onChange={setDist} />
+                        <div className={`transition-opacity duration-300 ${!batteryConnected ? 'opacity-50 pointer-events-none grayscale' : ''}`}>
+                            <Slider label="Voltage" value={voltage} min={0} max={50} step={0.5} unit="V" onChange={setVoltage} />
+                        </div>
+
+                        <div className="mt-6 border-t border-slate-700 pt-4 flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                                <span className="text-yellow-400 font-semibold text-sm">Dielectric</span>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" className="sr-only peer" checked={dielectricInserted} onChange={() => setDielectricInserted(!dielectricInserted)} />
+                                    <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:bg-yellow-600 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
+                                </label>
+                            </div>
+                            {dielectricInserted && (
+                                <div className="w-16"><Slider label="κ" value={dielectricK} min={1.1} max={10} step={0.1} unit="" onChange={setDielectricK} /></div>
+                            )}
+                        </div>
+                    </div>
+                    
+                    {/* Compact Quick Stats */}
+                    <div className="bg-slate-800 p-4 rounded-lg border-l-4 border-cyan-500">
+                        <h4 className="text-cyan-300 font-bold mb-2 text-sm uppercase">Quick Stats</h4>
+                        <div className="text-xs text-slate-300 space-y-1">
+                            <div>Plate Area: {formatEng(A_SI, 'm²')}</div>
+                            <div>Distance: {formatEng(d_SI, 'm')}</div>
+                            <div>Permittivity: {formatEng(k * EPSILON_0, 'F/m')}</div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Visual + Data Column (Right) */}
+                <div className="lg:col-span-9 flex flex-col gap-4 h-full">
+                    {/* Circuit Visual - Takes available height */}
+                    <div className="flex-1 bg-slate-900 rounded-xl border border-slate-700 shadow-inner min-h-[300px] flex flex-col">
+                        <CapacitorVisual 
+                            area={area} separation={dist} voltage={activeVoltage} charge={activeCharge}
+                            dielectricK={dielectricK} dielectricInserted={dielectricInserted} batteryConnected={batteryConnected}
+                            height="100%"
+                        />
+                    </div>
+
+                    {/* Data Cards Row - Fixed bottom */}
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 shrink-0">
+                        <ValueCard label="Capacitance" value={capacitance} unit="F" highlight={true} subtext={dielectricInserted ? "Dielectric Boost" : "Vacuum"} />
+                        <ValueCard label="Charge (Q)" value={activeCharge} unit="C" />
+                        <ValueCard label="Voltage (V)" value={activeVoltage} unit="V" />
+                        <ValueCard label="Energy (U)" value={activeEnergy} unit="J" />
+                        <ValueCard label="E-Field" value={activeEField} unit="V/m" />
+                        {level !== 'basic' && <ValueCard label="Energy Density" value={activeEnergy / (A_SI * d_SI)} unit="J/m³" />}
+                    </div>
+                </div>
+            </div>
+        );
+    };
+
+    const RCModule = () => {
+        const [resistance, setResistance] = useState(10); 
+        const [capacitance, setCapacitance] = useState(100); 
+        const [voltageSource, setVoltageSource] = useState(10); 
+        const [isCharging, setIsCharging] = useState(false);
+        const [time, setTime] = useState(0);
+        const [running, setRunning] = useState(false);
+        
+        const R = resistance * 1000;
+        const C = capacitance * 1e-6;
+        const tau = R * C; 
+        const animationRef = useRef();
+
+        useEffect(() => {
+            setTime(0);
+            setRunning(false);
+        }, [resistance, capacitance, voltageSource]);
+
+        useEffect(() => {
+            if (running) {
+                let lastTime = performance.now();
+                const step = (now) => {
+                    const delta = (now - lastTime) / 1000;
+                    lastTime = now;
+                    setTime(t => t + delta); 
+                    animationRef.current = requestAnimationFrame(step);
+                };
+                animationRef.current = requestAnimationFrame(step);
+            } else {
+                cancelAnimationFrame(animationRef.current);
+            }
+            return () => cancelAnimationFrame(animationRef.current);
+        }, [running]);
+
+        const Q_max = C * voltageSource;
+        const Q_t = isCharging ? Q_max * (1 - Math.exp(-time / tau)) : Q_max * Math.exp(-time / tau);
+        const I_t = (voltageSource / R) * Math.exp(-time / tau); 
+        const electronSpeed = I_t > 0.000001 ? Math.max(0.2, 2 / (I_t * 10000)) : 0; 
+        const isFlowing = I_t > 1e-7;
+
+        const generateGraphPoints = (type) => {
+            const points = [];
+            const maxT = 5 * tau;
+            for (let t = 0; t <= maxT; t += maxT / 50) {
+                let val = 0;
+                if (type === 'Q') {
+                    val = isCharging ? Q_max * (1 - Math.exp(-t / tau)) : Q_max * Math.exp(-t / tau);
+                } else if (type === 'I') {
+                    val = (voltageSource / R) * Math.exp(-t / tau);
+                }
+                const maxVal = type === 'Q' ? Q_max : (voltageSource/R);
+                const y = maxVal > 0 ? 100 - (val / maxVal) * 100 : 100;
+                const x = (t / maxT) * 100;
+                points.push(`${x},${y}`);
+            }
+            return points.join(' ');
+        };
+
+        const currentTimeX = Math.min((time / (5 * tau)) * 100, 100);
+
+        return (
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 h-full">
+                <div className="col-span-1 space-y-6">
+                    <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                        <h3 className="text-cyan-400 font-bold mb-4 flex items-center gap-2"><Icons.Activity /> Controls</h3>
+                        <div className="flex gap-2 mb-6">
+                            <button onClick={() => { setIsCharging(true); setTime(0); setRunning(true); }} className={`flex-1 py-2 rounded font-bold transition-all ${isCharging ? 'bg-green-600 text-white shadow-lg shadow-green-900/50' : 'bg-slate-700 text-slate-300'}`}>Charge</button>
+                            <button onClick={() => { setIsCharging(false); setTime(0); setRunning(true); }} className={`flex-1 py-2 rounded font-bold transition-all ${!isCharging ? 'bg-red-600 text-white shadow-lg shadow-red-900/50' : 'bg-slate-700 text-slate-300'}`}>Discharge</button>
+                        </div>
+                        <Slider label="Resistance (R)" value={resistance} min={1} max={100} step={1} unit="kΩ" onChange={setResistance} />
+                        <Slider label="Capacitance (C)" value={capacitance} min={10} max={1000} step={10} unit="µF" onChange={setCapacitance} />
+                        <Slider label="Source (V)" value={voltageSource} min={1} max={50} step={1} unit="V" onChange={setVoltageSource} />
+                        <div className="flex gap-2 mt-4">
+                            <button onClick={() => setRunning(!running)} className="flex-1 p-2 rounded bg-cyan-600 hover:bg-cyan-500 text-white flex justify-center">{running ? <Icons.Pause size={20} /> : <Icons.Play size={20} />}</button>
+                            <button onClick={() => { setTime(0); setRunning(false); }} className="p-2 rounded bg-slate-600 hover:bg-slate-500 text-white"><Icons.RotateCcw size={20} /></button>
+                        </div>
+                    </div>
+                    <div className="bg-slate-900 border border-slate-700 p-4 rounded-xl text-center">
+                        <div className="text-slate-400 text-sm mb-1">Time Constant (τ)</div>
+                        <div className="text-3xl font-mono text-yellow-400">{tau.toFixed(2)} s</div>
+                        <div className="text-[10px] text-slate-500 mt-2 flex items-center justify-center gap-1">
+                            <Icons.HelpCircle size={10} /> Time to reach ~63.2% charge
+                        </div>
+                    </div>
+                </div>
+
+                <div className="col-span-3 space-y-4">
+                    <div className="bg-black/40 h-80 rounded-xl relative flex items-center justify-center border border-slate-700 overflow-hidden">
+                        <svg viewBox="0 0 400 150" className="w-full h-full">
+                            <defs>
+                                <linearGradient id="capGradient" x1="0" y1="1" x2="0" y2="0">
+                                    <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.1"/>
+                                    <stop offset={`${Math.min(100, (Q_t/Q_max)*100)}%`} stopColor="#22d3ee" stopOpacity="0.8"/>
+                                    <stop offset={`${Math.min(100, (Q_t/Q_max)*100)}%`} stopColor="#22d3ee" stopOpacity="0.1"/>
+                                </linearGradient>
+                            </defs>
+                            <path d="M 50 100 L 50 30 L 150 30" stroke="#475569" strokeWidth="4" fill="none" />
+                            <path d="M 250 30 L 350 30 L 350 100" stroke="#475569" strokeWidth="4" fill="none" />
+                            <path d="M 350 100 L 220 100" stroke="#475569" strokeWidth="4" fill="none" />
+                            <path d="M 180 100 L 50 100" stroke="#475569" strokeWidth="4" fill="none" />
+                            <g transform="translate(50, 65)">
+                                <circle cx="0" cy="0" r="15" fill="#0f172a" stroke="#fbbf24" strokeWidth="2" />
+                                <text x="0" y="4" textAnchor="middle" fill="#fbbf24" fontSize="10" fontWeight="bold">V</text>
+                            </g>
+                            <path d="M 150 30 L 160 20 L 170 40 L 180 20 L 190 40 L 200 30 L 250 30" stroke="#fbbf24" strokeWidth="4" fill="none" strokeLinejoin="round" />
+                            <text x="200" y="20" fill="#fbbf24" fontSize="12">R</text>
+                            <g transform="translate(200, 100)">
+                                <rect x="-15" y="-15" width="30" height="30" fill="url(#capGradient)" />
+                                <line x1="-15" y1="-15" x2="-15" y2="15" stroke="#fff" strokeWidth="3" />
+                                <line x1="15" y1="-15" x2="15" y2="15" stroke="#fff" strokeWidth="3" />
+                                <text x="0" y="30" textAnchor="middle" fill="#22d3ee" fontSize="12">C</text>
+                                {/* Charge signs */}
+                                <text x="-25" y="-5" textAnchor="end" fill="#ef4444" fontSize="14" fontWeight="bold" opacity={Q_t/Q_max > 0.1 ? 1 : 0}>+</text>
+                                <text x="25" y="-5" textAnchor="start" fill="#06b6d4" fontSize="14" fontWeight="bold" opacity={Q_t/Q_max > 0.1 ? 1 : 0}>-</text>
+                            </g>
+                            {isFlowing && (
+                                <g>
+                                    {[0, 1, 2, 3, 4, 5].map(i => (
+                                        <circle key={i} r="3" fill="#ef4444">
+                                            <animateMotion dur={`${electronSpeed}s`} repeatCount="indefinite" path={isCharging ? "M 50 100 L 50 30 L 350 30 L 350 100 L 220 100 M 180 100 L 50 100" : "M 180 100 L 50 100 L 50 30 L 350 30 L 350 100 L 220 100"} keyPoints="0;1" keyTimes="0;1" calcMode="linear" />
+                                        </circle>
+                                    ))}
+                                </g>
+                            )}
+                        </svg>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="bg-slate-800 p-3 rounded-lg border border-slate-700 h-64 relative overflow-hidden">
+                            <div className="text-xs text-slate-400 absolute top-2 left-2 flex items-center gap-1"><Icons.TrendingUp size={12}/> Charge Q(t)</div>
+                            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full pt-6">
+                                <line x1="0" y1="100" x2="100" y2="100" stroke="#475569" strokeWidth="1" />
+                                <line x1="0" y1="0" x2="0" y2="100" stroke="#475569" strokeWidth="1" />
+                                <polyline points={generateGraphPoints('Q')} fill="none" stroke="#22d3ee" strokeWidth="2" />
+                                <line x1={currentTimeX} y1="0" x2={currentTimeX} y2="100" stroke="white" strokeDasharray="2 2" opacity="0.5" />
+                                <circle cx={currentTimeX} cy={100 - (Q_t/Q_max)*100} r="2" fill="white" />
+                            </svg>
+                            <div className="absolute bottom-2 right-2 font-mono text-cyan-300 text-sm">{formatEng(Q_t, 'C')}</div>
+                        </div>
+
+                        <div className="bg-slate-800 p-3 rounded-lg border border-slate-700 h-64 relative overflow-hidden">
+                            <div className="text-xs text-slate-400 absolute top-2 left-2 flex items-center gap-1"><Icons.Activity size={12}/> Current I(t)</div>
+                            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full pt-6">
+                                <line x1="0" y1="100" x2="100" y2="100" stroke="#475569" strokeWidth="1" />
+                                <polyline points={generateGraphPoints('I')} fill="none" stroke="#fbbf24" strokeWidth="2" />
+                                <line x1={currentTimeX} y1="0" x2={currentTimeX} y2="100" stroke="white" strokeDasharray="2 2" opacity="0.5" />
+                                <circle cx={currentTimeX} cy={100 - (I_t / (voltageSource/R))*100} r="2" fill="white" />
+                            </svg>
+                            <div className="absolute bottom-2 right-2 font-mono text-yellow-300 text-sm">{formatEng(I_t, 'A')}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    };
+
+    const NetworkBuilder = () => {
+        const [voltage, setVoltage] = useState(12);
+        const [caps, setCaps] = useState([{ id: 1, c: 10 }]);
+        const [mode, setMode] = useState('series'); 
+
+        const C_vals = caps.map(c => c.c);
+        let C_eq = mode === 'series' ? 1 / C_vals.reduce((sum, val) => sum + 1/val, 0) : C_vals.reduce((sum, val) => sum + val, 0);
+        const Q_total = C_eq * voltage; 
+
+        const addCap = () => { if (caps.length < 5) setCaps([...caps, { id: Date.now(), c: 10 }]); };
+        const removeCap = (id) => { if (caps.length > 1) setCaps(caps.filter(c => c.id !== id)); };
+        const updateCap = (id, val) => { setCaps(caps.map(c => c.id === id ? { ...c, c: val } : c)); };
+
+        // Helper components for SVG Circuit
+        const BatterySymbol = ({ x, y, v }) => (
+            <g transform={`translate(${x}, ${y})`}>
+                <line x1="0" y1="-20" x2="0" y2="-5" stroke="#94a3b8" strokeWidth="3" />
+                <line x1="-15" y1="-5" x2="15" y2="-5" stroke="#fbbf24" strokeWidth="3" />
+                <line x1="-8" y1="5" x2="8" y2="5" stroke="#fbbf24" strokeWidth="3" />
+                <line x1="0" y1="5" x2="0" y2="20" stroke="#94a3b8" strokeWidth="3" />
+                <text x="-25" y="5" textAnchor="end" fill="#fbbf24" fontSize="12" fontWeight="bold">{v}V</text>
+            </g>
+        );
+
+        const CapSymbol = ({ x, y, c, label, q, v, onRemove, onChange, id }) => (
+            <g transform={`translate(${x}, ${y})`}>
+                {/* Wires entering/leaving handled by parent */}
+                {/* Symbol */}
+                <line x1="-15" y1="0" x2="-4" y2="0" stroke="#94a3b8" strokeWidth="3" />
+                <line x1="-4" y1="-12" x2="-4" y2="12" stroke="#22d3ee" strokeWidth="3" />
+                <line x1="4" y1="-12" x2="4" y2="12" stroke="#22d3ee" strokeWidth="3" />
+                <line x1="4" y1="0" x2="15" y2="0" stroke="#94a3b8" strokeWidth="3" />
+                
+                {/* Info & Controls */}
+                <foreignObject x="-40" y="20" width="80" height="110">
+                    <div className="flex flex-col items-center gap-1 bg-slate-900/80 p-1 rounded backdrop-blur-sm border border-slate-700">
+                        <div className="text-[10px] text-cyan-300 font-mono">{c}µF</div>
+                        <input type="range" min="1" max="100" value={c} onChange={(e) => onChange(id, Number(e.target.value))} className="w-16 h-1 bg-slate-600 accent-cyan-500" />
+                         <div className="text-[8px] text-slate-400">V:{v.toFixed(1)}</div>
+                         <div className="text-[8px] text-slate-400">Q:{formatEng(q,'µC').replace(' µC','')}</div>
+                        {caps.length > 1 && <button onClick={() => onRemove(id)} className="text-red-400 hover:text-red-300"><Icons.Trash2 size={10} /></button>}
+                    </div>
+                </foreignObject>
+            </g>
+        );
+
+        return (
+            <div className="h-full flex flex-col gap-4">
+                <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 flex flex-wrap gap-4 items-center justify-between">
+                    <div className="flex items-center gap-4">
+                        <div className="flex bg-slate-700 rounded-lg p-1">
+                            <button onClick={() => setMode('series')} className={`px-4 py-2 rounded text-sm font-bold transition-all ${mode === 'series' ? 'bg-cyan-600 text-white' : 'text-slate-400'}`}>Series</button>
+                            <button onClick={() => setMode('parallel')} className={`px-4 py-2 rounded text-sm font-bold transition-all ${mode === 'parallel' ? 'bg-cyan-600 text-white' : 'text-slate-400'}`}>Parallel</button>
+                        </div>
+                        <div className="w-48">
+                            <label className="text-xs text-slate-400 block mb-1">Supply Voltage: {voltage}V</label>
+                            <input type="range" min="1" max="24" value={voltage} onChange={(e) => setVoltage(Number(e.target.value))} className="w-full h-1 bg-slate-600 rounded appearance-none cursor-pointer accent-yellow-500"/>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-4">
+                        <div className="text-right">
+                            <div className="text-xs text-slate-400">Equivalent C</div>
+                            <div className="text-xl font-mono text-cyan-300">{C_eq.toFixed(2)} µF</div>
+                        </div>
+                        <div className="text-right">
+                            <div className="text-xs text-slate-400">Total Q</div>
+                            <div className="text-xl font-mono text-yellow-300">{formatEng(Q_total, 'µC')}</div>
+                        </div>
+                        <div className="bg-slate-800 p-2 rounded cursor-pointer border border-cyan-500/30 hover:border-cyan-500 hover:bg-cyan-900/20 group transition-all" onClick={addCap}>
+                            <Icons.Plus size={20} className="text-cyan-500"/>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="flex-1 bg-slate-900 border-2 border-dashed border-slate-700 rounded-xl relative overflow-hidden">
+                    <svg width="100%" height="100%" viewBox="0 0 800 400">
+                        {/* Battery Fixed Position */}
+                        <BatterySymbol x={100} y={200} v={voltage} />
+
+                        {mode === 'series' ? (
+                            <g>
+                                {/* Main Loop Wires */}
+                                <line x1="100" y1="180" x2="100" y2="100" stroke="#64748b" strokeWidth="3" /> {/* Up from batt */}
+                                <line x1="100" y1="100" x2="200" y2="100" stroke="#64748b" strokeWidth="3" /> {/* Top Left */}
+                                
+                                {caps.map((cap, i) => {
+                                    const spacing = 120;
+                                    const startX = 200;
+                                    const posX = startX + i * spacing;
+                                    let q_ind = Q_total;
+                                    let v_ind = q_ind / cap.c;
+                                    return (
+                                        <g key={cap.id}>
+                                            <line x1={posX} y1="100" x2={posX + 30} y2="100" stroke="#64748b" strokeWidth="3" />
+                                            <CapSymbol x={posX + 45} y={100} c={cap.c} v={v_ind} q={q_ind} onRemove={removeCap} onChange={updateCap} id={cap.id} />
+                                            <line x1={posX + 60} y1="100" x2={posX + spacing} y2="100" stroke="#64748b" strokeWidth="3" />
+                                        </g>
+                                    );
+                                })}
+                                
+                                <line x1={200 + caps.length * 120} y1="100" x2={200 + caps.length * 120 + 50} y2="100" stroke="#64748b" strokeWidth="3" /> {/* End of line */}
+                                <line x1={200 + caps.length * 120 + 50} y1="100" x2={200 + caps.length * 120 + 50} y2="300" stroke="#64748b" strokeWidth="3" /> {/* Right down */}
+                                <line x1={200 + caps.length * 120 + 50} y1="300" x2={100} y2="300" stroke="#64748b" strokeWidth="3" /> {/* Bottom return */}
+                                <line x1={100} y1="300" x2={100} y2="220" stroke="#64748b" strokeWidth="3" /> {/* Up to batt */}
+                            </g>
+                        ) : (
+                            <g>
+                                {/* Parallel Rails */}
+                                <line x1="100" y1="180" x2="100" y2="100" stroke="#64748b" strokeWidth="3" />
+                                <line x1="100" y1="100" x2={200 + caps.length * 140} y2="100" stroke="#64748b" strokeWidth="3" /> {/* Top Rail */}
+                                
+                                <line x1="100" y1="220" x2="100" y2="300" stroke="#64748b" strokeWidth="3" />
+                                <line x1="100" y1="300" x2={200 + caps.length * 140} y2="300" stroke="#64748b" strokeWidth="3" /> {/* Bottom Rail */}
+
+                                {caps.map((cap, i) => {
+                                    const spacing = 140; // Increased spacing for side controls
+                                    const startX = 200;
+                                    const posX = startX + i * spacing;
+                                    let v_ind = voltage;
+                                    let q_ind = cap.c * voltage;
+                                    return (
+                                        <g key={cap.id}>
+                                            {/* Top Wire */}
+                                            <line x1={posX} y1="100" x2={posX} y2="188" stroke="#64748b" strokeWidth="3" />
+                                            
+                                            {/* Capacitor Plates (Horizontal) */}
+                                            <line x1={posX - 15} y1="188" x2={posX + 15} y2="188" stroke="#22d3ee" strokeWidth="3" />
+                                            <line x1={posX - 15} y1="212" x2={posX + 15} y2="212" stroke="#22d3ee" strokeWidth="3" />
+                                            
+                                            {/* Bottom Wire */}
+                                            <line x1={posX} y1="212" x2={posX} y2="300" stroke="#64748b" strokeWidth="3" />
+
+                                            {/* Controls - Positioned to the RIGHT to avoid overlap */}
+                                            <foreignObject x={posX + 25} y={160} width="95" height="110">
+                                                <div className="flex flex-col items-start gap-1 bg-slate-900/90 p-2 rounded border border-slate-700 shadow-xl backdrop-blur-sm">
+                                                    <div className="flex justify-between w-full items-center">
+                                                        <div className="text-[10px] text-cyan-300 font-mono">{cap.c}µF</div>
+                                                        {caps.length > 1 && <button onClick={() => removeCap(cap.id)} className="text-red-400 hover:text-red-300"><Icons.Trash2 size={12} /></button>}
+                                                    </div>
+                                                    <input type="range" min="1" max="100" value={cap.c} onChange={(e) => updateCap(cap.id, Number(e.target.value))} className="w-full h-1 bg-slate-600 accent-cyan-500" />
+                                                    <div className="text-[9px] text-slate-400 font-mono">V: {v_ind.toFixed(1)}V</div>
+                                                    <div className="text-[9px] text-slate-400 font-mono">Q: {formatEng(q_ind,'µC').replace(' µC','')}</div>
+                                                </div>
+                                            </foreignObject>
+                                        </g>
+                                    );
+                                })}
+                            </g>
+                        )}
+                    </svg>
+                </div>
+            </div>
+        );
+    };
+
+    const questionBank = [
+        // Basic / Grade 12
+        { id: 1, level: 'basic', text: "Capacitance depends on:", options: ["Charge on plates", "Applied Voltage", "Geometry of plates", "Potential Energy"], correct: 2, hint: "C = εA/d. It is a geometric property." },
+        { id: 2, level: 'basic', text: "SI Unit of Capacitance is:", options: ["Coulomb", "Farad", "Volt", "Joule"], correct: 1, hint: "Named after Michael Faraday." },
+        { id: 3, level: 'basic', text: "In parallel connection, what is common?", options: ["Charge", "Voltage", "Energy", "Current"], correct: 1, hint: "All components connect to the same two nodes." },
+        { id: 4, level: 'basic', text: "The dielectric constant of a metal is:", options: ["0", "1", "Infinite", "Negative"], correct: 2, hint: "Metals do not sustain an internal electric field (E=0)." },
+        { id: 5, level: 'basic', text: "Formula for Energy stored:", options: ["CV", "1/2 CV²", "Q²/C", "Both B and C"], correct: 3, hint: "Integrate V dq." },
+        { id: 6, level: 'basic', text: "If plate area doubles, Capacitance:", options: ["Doubles", "Halves", "Quadruples", "Remains same"], correct: 0, hint: "C is directly proportional to Area." },
+        { id: 7, level: 'basic', text: "Net charge on a charged capacitor is:", options: ["Q", "2Q", "0", "Infinity"], correct: 2, hint: "+Q on one plate, -Q on the other." },
+        { id: 8, level: 'basic', text: "Role of dielectric is to:", options: ["Increase Capacity", "Decrease Capacity", "Conduct Charge", "Increase Voltage"], correct: 0, hint: "It reduces the field, allowing more charge at same voltage." },
+        { id: 9, level: 'basic', text: "Capacitors block:", options: ["AC Current", "DC Current", "Both", "Neither"], correct: 1, hint: "Once fully charged, no current flows in steady state." },
+        { id: 10, level: 'basic', text: "Dimensional formula for Capacitance:", options: ["M⁻¹L⁻²T⁴A²", "ML²T⁻³A⁻¹", "M⁰L⁰T⁰A⁰", "MLT⁻²"], correct: 0, hint: "Derived from Q = CV and Energy formulas." },
+        { id: 11, level: 'basic', text: "1 Farad is practically:", options: ["Very small unit", "Very large unit", "Standard unit", "None"], correct: 1, hint: "Earth's capacitance is only ~711 µF." },
+        { id: 12, level: 'basic', text: "Potential of earth is taken as:", options: ["Infinite", "Zero", "100V", "Variable"], correct: 1, hint: "Reference point." },
+        { id: 13, level: 'basic', text: "Three 3µF capacitors in series give:", options: ["9µF", "1µF", "3µF", "0.33µF"], correct: 1, hint: "1/C = 1/3 + 1/3 + 1/3." },
+        { id: 14, level: 'basic', text: "Energy density is:", options: ["1/2 ε₀E²", "1/2 CV²", "Q²/2C", "ε₀E"], correct: 0, hint: "Energy per unit volume." },
+        { id: 15, level: 'basic', text: "Van de Graaff generator uses:", options: ["Corona Discharge", "Self induction", "Mutual induction", "Heating effect"], correct: 0, hint: "Sharp points spray charge." },
+
+        // Advanced / JEE / NEET
+        { id: 16, level: 'advanced', text: "Dielectric (K) inserted in isolated capacitor. Energy becomes:", options: ["K times", "1/K times", "K² times", "Unchanged"], correct: 1, hint: "Q is const. U = Q²/2C. C increases by K." },
+        { id: 17, level: 'advanced', text: "64 drops (5µF each) merge. Big drop C is:", options: ["20 µF", "4 µF", "16 µF", "320 µF"], correct: 0, hint: "R_new = n^(1/3)r. C ∝ R. So C_new = 4 * 5." },
+        { id: 18, level: 'advanced', text: "Battery does 2E work. Capacitor stores E. Rest goes to:", options: ["Heat", "Chemical energy", "Potential energy", "None"], correct: 0, hint: "Dissipated in connecting wires/resistance." },
+        { id: 19, level: 'advanced', text: "At t=0 in RC circuit, uncharged capacitor acts as:", options: ["Open Circuit", "Short Circuit", "Resistor", "Inductor"], correct: 1, hint: "Opposes no voltage initially." },
+        { id: 20, level: 'advanced', text: "Force between capacitor plates:", options: ["Q²/2Aε₀", "QE", "CV²/d", "Independent of d"], correct: 0, hint: "F = q * (E_induced by other plate)." },
+        { id: 21, level: 'advanced', text: "C1 (V) connected to uncharged C2. Common potential?", options: ["C1V/(C1+C2)", "C2V/(C1+C2)", "V", "(C1+C2)V/C1"], correct: 0, hint: "Conservation of charge: Q_total = (C1+C2)V_common." },
+        { id: 22, level: 'advanced', text: "Displacement current arises due to:", options: ["Flow of electrons", "Time varying E-field", "Static Charge", "Heat"], correct: 1, hint: "Maxwell's addition to Ampere's law." },
+        { id: 23, level: 'advanced', text: "Capacitor with slab thickness t < d. C depends on:", options: ["(d-t+t/K)", "(d+t-t/K)", "d/K", "t/K"], correct: 0, hint: "Effective air gap reduces." },
+        { id: 24, level: 'advanced', text: "Spherical capacitor (a,b). Outer earthed. C is:", options: ["4πε₀ab/(b-a)", "4πε₀b²/(b-a)", "4πε₀a", "4πε₀b"], correct: 0, hint: "Standard formula for spherical condenser." },
+        { id: 25, level: 'advanced', text: "Time constant has dimensions of:", options: ["Time", "Frequency", "Velocity", "Charge"], correct: 0, hint: "RC = Ohms * Farads = Seconds." },
+        { id: 26, level: 'advanced', text: "In LC oscillation, energy oscillates between:", options: ["Electric & Magnetic", "Potential & Kinetic", "Heat & Light", "Sound & Heat"], correct: 0, hint: "Capacitor E-field and Inductor B-field." },
+        { id: 27, level: 'advanced', text: "K1 and K2 dielectrics in series. Effective K?", options: ["K1+K2", "K1K2/(K1+K2)", "2K1K2/(K1+K2)", "Sqrt(K1K2)"], correct: 2, hint: "Think of equivalent capacitors in series." },
+        { id: 28, level: 'advanced', text: "A capacitor is connected to a battery. Plates are pulled apart. Current flows:", options: ["From + to - terminal", "From - to + (discharging)", "No current", "Alternating"], correct: 1, hint: "C decreases, Q=CV decreases. Charge flows back to battery." },
+        { id: 29, level: 'advanced', text: "Max charge on capacitor in LCR circuit at resonance depends on:", options: ["L and C", "R only", "V and R", "Frequency"], correct: 2, hint: "Current is V/R. Q = I/ω." },
+        { id: 30, level: 'advanced', text: "Potential gradient at edge of plates causes:", options: ["Fringing effect", "Corona discharge", "Heating", "Nothing"], correct: 0, hint: "Field lines curve outwards." }
+    ];
+
+    const ExamMode = ({ userLevel }) => {
+        const [activeQ, setActiveQ] = useState(0);
+        const [score, setScore] = useState(0);
+        const [lives, setLives] = useState(3);
+        const [streak, setStreak] = useState(0);
+        const [gameState, setGameState] = useState('playing');
+        const [feedback, setFeedback] = useState(null);
+
+        const questions = useMemo(() => questionBank.filter(q => userLevel === 'advanced' ? q.level === 'advanced' : q.level === 'basic'), [userLevel]);
+
+        const handleAnswer = (idx) => {
+            const correct = idx === questions[activeQ].correct;
+            if (correct) {
+                setScore(s => s + 10 + streak * 2);
+                setStreak(s => s + 1);
+                setFeedback({ type: 'success', text: "Correct!" });
+            } else {
+                setLives(l => l - 1);
+                setStreak(0);
+                setFeedback({ type: 'error', text: `Wrong! ${questions[activeQ].hint}` });
+            }
+
+            if (!correct && lives <= 1) setGameState('lost');
+            else if (activeQ >= questions.length - 1) setGameState('won');
+            else setTimeout(() => { setFeedback(null); setActiveQ(q => q + 1); }, 1500);
+        };
+
+        const resetGame = () => { setLives(3); setScore(0); setActiveQ(0); setStreak(0); setGameState('playing'); setFeedback(null); };
+
+        if (gameState !== 'playing') return (
+            <div className="h-full flex flex-col items-center justify-center bg-slate-800 rounded-xl p-8 text-center animate-in zoom-in">
+                <div className="mb-4 text-6xl">{gameState === 'won' ? '🏆' : '💀'}</div>
+                <h2 className="text-3xl font-bold text-white mb-2">{gameState === 'won' ? 'Physics Master!' : 'Game Over'}</h2>
+                <p className="text-slate-400 mb-6">Final Score: {score}</p>
+                <button onClick={resetGame} className="bg-cyan-600 text-white px-8 py-3 rounded-full font-bold hover:bg-cyan-500 flex items-center gap-2 mx-auto"><Icons.RotateCcw size={20}/> Play Again</button>
+            </div>
+        );
+
+        const q = questions[activeQ];
+        return (
+            <div className="max-w-3xl mx-auto h-full flex flex-col justify-center">
+                <div className="flex justify-between items-center mb-8 bg-slate-800 p-4 rounded-xl border border-slate-700">
+                    <div className="flex items-center gap-2"><Icons.Heart className="text-red-500 fill-red-500" /><span className="text-2xl font-bold text-white">{lives}</span></div>
+                    <div className="flex flex-col items-center"><span className="text-xs text-slate-400 uppercase tracking-widest">Question {activeQ + 1}/{questions.length}</span></div>
+                    <div className="text-right"><div className="text-xs text-slate-400">Score</div><div className="font-mono text-xl text-yellow-400">{score}</div></div>
+                </div>
+                <div className="relative">
+                    <div className={`bg-slate-800 p-8 rounded-2xl border border-slate-700 shadow-2xl transition-all ${feedback ? (feedback.type === 'success' ? 'border-green-500' : 'border-red-500') : ''}`}>
+                        <h3 className="text-2xl text-white font-medium mb-8 leading-relaxed">{q.text}</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {q.options.map((opt, i) => (
+                                <button key={i} onClick={() => !feedback && handleAnswer(i)} className={`p-4 rounded-xl text-left font-semibold transition-all ${feedback ? 'opacity-50 cursor-not-allowed' : 'bg-slate-700 hover:bg-cyan-900/50 hover:text-cyan-300 hover:border-cyan-500 border border-transparent'}`}>{opt}</button>
+                            ))}
+                        </div>
+                    </div>
+                    {feedback && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-slate-900/80 rounded-2xl backdrop-blur-sm animate-in fade-in">
+                            <div className="bg-slate-800 p-6 rounded-xl border border-slate-600 flex items-center gap-4 shadow-2xl">
+                                {feedback.type === 'success' ? <Icons.CheckCircle size={32} className="text-green-500"/> : <Icons.AlertCircle size={32} className="text-red-500"/>}
+                                <span className="text-white font-bold text-lg">{feedback.text}</span>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    };
+
+    const CapacitorLab = () => {
+        const [activeTab, setActiveTab] = useState('builder');
+        const [level, setLevel] = useState('basic'); 
+        const navItems = [{ id: 'builder', icon: <Icons.Grid size={20} />, label: 'Lab Bench' }, { id: 'rc', icon: <Icons.Activity size={20} />, label: 'RC Circuits' }, { id: 'network', icon: <Icons.Layers size={20} />, label: 'Networks' }, { id: 'exam', icon: <Icons.Trophy size={20} />, label: 'Challenge' }];
+
+        return (
+            <div className="w-full h-full flex flex-col font-sans selection:bg-cyan-500/30">
+                <header className="h-16 bg-slate-900/50 border-b border-slate-800 flex items-center justify-between px-6 z-10 shrink-0 backdrop-blur-md">
+                    <div className="flex items-center gap-3">
+                        <div className="p-2 bg-gradient-to-br from-cyan-500 to-blue-600 rounded-lg shadow-lg shadow-cyan-500/20"><Icons.Zap className="text-white" size={20} /></div>
+                        <div><h1 className="text-xl font-bold text-white tracking-tight">Capacitor<span className="text-cyan-400">Lab</span></h1><div className="flex items-center gap-2 text-[10px] text-slate-500 font-mono uppercase tracking-widest"><span>v2.0</span></div></div>
+                    </div>
+                    <div className="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700">
+                        {['basic', 'advanced'].map(l => ( <button key={l} onClick={() => setLevel(l)} className={`px-4 py-1.5 text-xs font-bold uppercase rounded-md transition-all ${level === l ? 'bg-cyan-600 text-white shadow-md' : 'text-slate-500 hover:text-slate-300'}`}>{l === 'basic' ? 'Grade 12' : 'JEE/NEET'}</button> ))}
+                    </div>
+                </header>
+                <div className="flex flex-1 overflow-hidden">
+                    <nav className="w-20 bg-slate-900 border-r border-slate-800 flex flex-col items-center py-6 gap-6 shrink-0">
+                        {navItems.map(item => ( <button key={item.id} onClick={() => setActiveTab(item.id)} className={`p-3 rounded-xl transition-all duration-200 group relative ${activeTab === item.id ? 'bg-cyan-600 text-white shadow-[0_0_20px_rgba(8,145,178,0.4)]' : 'text-slate-500 hover:bg-slate-800 hover:text-cyan-400'}`}>{item.icon}<span className="absolute left-16 bg-slate-800 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-50 border border-slate-600 shadow-xl">{item.label}</span></button> ))}
+                    </nav>
+                    <main className="flex-1 p-6 overflow-y-auto bg-[url('https://grainy-gradients.vercel.app/noise.svg')] bg-opacity-5">
+                        {activeTab === 'builder' && <BuilderModule level={level} />}
+                        {activeTab === 'rc' && <RCModule />}
+                        {activeTab === 'network' && <NetworkBuilder />}
+                        {activeTab === 'exam' && <ExamMode userLevel={level} />}
+                    </main>
+                </div>
+            </div>
+        );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<CapacitorLab />);
+</script>
+</body>
+</html>
